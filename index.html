@@ -4,6 +4,315 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tassenregal-Planer</title>
+<meta name="claude:search" content="Interaktiver Planer für ein modulares Würfelregal: Man klickt in einem 5×5-Raster Einzelwürfel sowie horizontale und vertikale Doppelwürfel an und sieht sofort, wo Schwalbenschwanz-Verbinder sitzen. Der Planer gibt die Rasterzeilen zum Kopieren für einen OpenSCAD-Konfigurator aus und zählt die Druckteile. Eine drehbare 3D-Vorschau zeigt das Regal, eine Bohrschablone zeigt die Lage der Aufhängelöcher und lässt sich 1:1 auf A4 drucken. Ähnlich einem Regal-Konfigurator oder Grid-Editor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1d1f22);--ink:light-dark(#121316,#eceef1);--mute:light-dark(#5c6068,#9ba0a8);--line:light-dark(#c9ccd1,#34373c);--acc:#ff4f00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-weight:500;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1240px;margin:0 auto;padding:20px 16px 40px}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:8px 24px;margin-bottom:16px}
+h1{font-size:clamp(32px,5vw,48px)}
+.sub{color:var(--mute);margin:6px 0 0;max-width:60ch}
+.main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.tool{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);background:var(--card);border-radius:10px}
+.tool[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.tool svg{width:28px;height:20px}
+.ghost{min-height:44px;padding:0 14px;border:1px solid var(--line);background:transparent;border-radius:10px}
+.board{background:var(--card);border-radius:14px;padding:12px;border:1px solid var(--line)}
+#grid{display:block;width:100%;height:auto;touch-action:manipulation;user-select:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--mute);font-size:14px;margin-top:10px}
+.legend b{color:var(--ink);font-weight:500}
+.v3{margin-top:12px;position:relative;padding:0;overflow:hidden}
+#v3{display:block;width:100%;height:clamp(260px,42vw,420px);cursor:grab;touch-action:none}
+.v3h{position:absolute;left:12px;bottom:8px;margin:0;font-size:13px;color:var(--mute);pointer-events:none}
+</style>
+<div class="wrap">
+<header>
+  <div>
+    <h1>Tassenregal-Planer</h1>
+    <p class="sub">Werkzeug wählen, Felder anklicken. Verbinder entstehen automatisch dort, wo zwei Teile aneinanderstoßen – Feder rechts und oben, Nut links und unten.</p>
+  </div>
+  <div class="tools" style="margin:0">
+    <button class="ghost" id="undo" type="button">Rückgängig</button>
+    <button class="ghost" id="clear" type="button">Leeren</button>
+  </div>
+</header>
+<div class="main">
+  <section>
+    <div class="tools" id="tools"></div>
+    <div class="board"><svg id="grid" viewBox="0 0 500 500" role="img" aria-label="5 mal 5 Raster des Regals"></svg></div>
+    <div class="board v3"><canvas id="v3" aria-label="3D-Vorschau des Regals"></canvas><p class="v3h">3D-Vorschau · ziehen zum Drehen, Mausrad zum Zoomen</p></div>
+    <div class="legend"><span><b>Klick</b> auf ein freies Feld setzt das gewählte Teil</span><span><b>Klick</b> auf ein Teil entfernt es</span><span><span style="color:var(--acc)">▲</span> Feder → Nut</span></div>
+  </section>
+<style>
+.side{display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card h2{font-size:20px;margin-bottom:10px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{border-top:2px solid var(--ink);padding-top:6px}
+.stat strong{display:block;font-size:32px;font-weight:500;line-height:1.1}
+.stat span{color:var(--mute);font-size:13px}
+.rows{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.rows li{display:grid;grid-template-columns:5.5em minmax(0,1fr) auto;align-items:center;gap:8px}
+.rows code{font:15px/1.4 ui-monospace,Consolas,monospace;background:var(--bg);border-radius:6px;padding:6px 8px;letter-spacing:.12em;overflow-wrap:anywhere;min-height:32px}
+.rows label{color:var(--mute);font-size:14px}
+.copy{min-height:36px;padding:0 12px;border:1px solid var(--line);background:transparent;border-radius:8px;font-size:14px}
+.big{min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--acc);color:#fff;font-weight:500}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.note{color:var(--mute);font-size:14px;margin:10px 0 0}
+pre{background:var(--bg);border-radius:8px;padding:10px;font:14px/1.45 ui-monospace,Consolas,monospace;margin:10px 0 0}
+#drill{display:block;width:100%;height:auto;max-height:420px}
+#printArea{display:none}
+@media print{body>*:not(#printArea){display:none!important}#printArea{display:block}
+ @page{size:A4 portrait;margin:0}
+ .pg{width:210mm;height:297mm;position:relative;page-break-after:always;overflow:hidden}
+ .pg svg{position:absolute;left:10mm;top:10mm;width:190mm;height:277mm}}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+</style>
+  <aside class="side">
+    <div class="card">
+      <h2>Druckteile</h2>
+      <div class="stats">
+        <div class="stat"><strong id="sParts">0</strong><span>Druckplatten</span></div>
+        <div class="stat"><strong id="sSingle">0</strong><span>Einzelwürfel</span></div>
+        <div class="stat"><strong id="sDouble">0</strong><span>Doppelwürfel</span></div>
+      </div>
+      <p class="note" id="size"></p>
+    </div>
+    <div class="card">
+      <h2>Für den Konfigurator</h2>
+      <ul class="rows" id="rows"></ul>
+      <div class="actions">
+        <button class="big" id="copyCode" type="button">Code-Zeilen kopieren</button>
+      </div>
+      <p class="note">Entweder jede Zeile einzeln in die Felder <b>Zeile 1–5</b> im Parametric Model Maker kopieren – oder „Code-Zeilen kopieren“ und im Code-Fenster den Block <code>Zeile_1 … Zeile_5</code> damit ersetzen.</p>
+      <pre id="code"></pre>
+    </div>
+    <div class="card" id="drillCard">
+      <h2>Bohrschablone</h2>
+      <svg id="drill" role="img" aria-label="Lage der Aufhängelöcher, Ansicht von vorne"></svg>
+      <p class="note" id="drillInfo"></p>
+      <div class="actions">
+        <button class="big" id="printDrill" type="button">1:1 auf A4 drucken</button>
+        <button class="ghost" id="svgDrill" type="button">SVG 1:1 herunterladen</button>
+        <button class="ghost" id="copyDrill" type="button">Maße kopieren</button>
+      </div>
+      <details class="note"><summary>Lochliste (mm, ab Außenkante oben links)</summary><pre id="drillList"></pre></details>
+    </div>
+    <div class="card">
+      <h2>Vorlagen</h2>
+      <div class="actions" id="presets" style="margin-top:0"></div>
+    </div>
+  </aside>
+</div>
+</div>
+<div id="toast" role="status"></div>
+<div id="printArea"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const N=5,C=100,G=7;
+const PAL=["#F4A6C0","#F2C14E","#8EC9F0","#7CC58A","#F59B4C","#B48AD8","#7FD8C8","#E25B5B","#4CB8C4","#F7876F","#D9C29A","#F9B98F"];
+const TOOLS=[
+ {k:"X",t:"Würfel",i:'<rect x="6" y="2" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/>'},
+ {k:"H",t:"Doppel quer",i:'<rect x="1" y="4" width="26" height="12" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/>'},
+ {k:"V",t:"Doppel hoch",i:'<rect x="8" y="0" width="12" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/>'}];
+const PRESETS={
+ "Standard":["XHH","VX.","VXX"],
+ "3×3":["XXX","XXX","XXX"],
+ "Treppe":["X..","XX.","XXX"],
+ "L-Form":["X..","X..","XHH"],
+ "Turm":["V","V","X"],
+ "Voll 5×5":["XHHXX","VXVHH","VXVXX","XHHXV","XXXXV"],
+ "Wand 5×4":["HHXHH","XVXVX","XVXVX","HHHHX"]};
+let tool="X",cells=[],hist=[];
+const g=document.getElementById("grid");
+const empty=()=>Array.from({length:N},()=>Array(N).fill("."));
+function load(rows){const c=empty();rows.forEach((s,r)=>[...s].slice(0,N).forEach((ch,col)=>{if(r<N)c[r][col]="XHV".includes(ch)?ch:"."}));return norm(c)}
+// Paare auflösen: H nur paarweise von links, V nur paarweise von oben, sonst Einzelwürfel
+function norm(c){for(let r=0;r<N;r++){let run=0;for(let k=0;k<N;k++){if(c[r][k]=="H"){if(run%2==0&&c[r][k+1]!="H")c[r][k]="X";else run++;}else run=0}}
+ for(let k=0;k<N;k++){let run=0;for(let r=0;r<N;r++){if(c[r][k]=="V"){if(run%2==0&&(r+1>=N||c[r+1][k]!="V"))c[r][k]="X";else run++;}else run=0}}return c}
+function pieces(){const p=[],seen=new Set();for(let r=0;r<N;r++){let hr=0;for(let k=0;k<N;k++){const t=cells[r][k];if(t=="H"){if(hr%2==0){p.push({r,c:k,w:2,h:1});}hr++}else{hr=0;if(t=="X")p.push({r,c:k,w:1,h:1})}}}
+ for(let k=0;k<N;k++){let vr=0;for(let r=0;r<N;r++){if(cells[r][k]=="V"){if(vr%2==0)p.push({r,c:k,w:1,h:2});vr++}else vr=0}}
+ p.sort((a,b)=>a.r*N+a.c-(b.r*N+b.c));p.forEach((q,i)=>q.i=i);return p}
+function owner(ps){const o=Array.from({length:N},()=>Array(N).fill(-1));ps.forEach(q=>{for(let y=0;y<q.h;y++)for(let x=0;x<q.w;x++)o[q.r+y][q.c+x]=q.i});return o}
+function save(){try{localStorage.setItem("tr-planer",JSON.stringify(rows()))}catch(e){}}
+function rows(){return cells.map(r=>r.join("").replace(/\.+$/,""))}
+function dove(x,y,dir){// Feder als kleines Trapez, Spitze in Richtung dir
+ const a=9,b=14,d=12;let pts;
+ if(dir=="r")pts=[[x,y-a],[x+d,y-b],[x+d,y+b],[x,y+a]];else pts=[[x-a,y],[x-b,y-d],[x+b,y-d],[x+a,y]];
+ return `<polygon points="${pts.map(p=>p.join(",")).join(" ")}" fill="var(--acc)"/>`}
+function draw(){
+ const ps=pieces(),o=owner(ps);let s="";
+ for(let r=0;r<N;r++)for(let k=0;k<N;k++)if(o[r][k]<0)s+=`<rect x="${k*C+G}" y="${r*C+G}" width="${C-2*G}" height="${C-2*G}" rx="16" fill="none" stroke="var(--line)" stroke-dasharray="6 6" stroke-width="2"/>`;
+ ps.forEach(q=>{const x=q.c*C+G,y=q.r*C+G,w=q.w*C-2*G,h=q.h*C-2*G,col=PAL[q.i%PAL.length];
+  s+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="18" fill="${col}"/><rect x="${x+14}" y="${y+14}" width="${w-28}" height="${h-28}" rx="8" fill="var(--card)" opacity=".92"/>`;
+  if(q.w==2)s+=`<line x1="${x+w/2}" y1="${y+4}" x2="${x+w/2}" y2="${y+14}" stroke="#0006" stroke-width="2"/><line x1="${x+w/2}" y1="${y+h-14}" x2="${x+w/2}" y2="${y+h-4}" stroke="#0006" stroke-width="2"/>`;
+  if(q.h==2)s+=`<line x1="${x+4}" y1="${y+h/2}" x2="${x+14}" y2="${y+h/2}" stroke="#0006" stroke-width="2"/><line x1="${x+w-14}" y1="${y+h/2}" x2="${x+w-4}" y2="${y+h/2}" stroke="#0006" stroke-width="2"/>`;
+  for(let yy=0;yy<q.h;yy++)for(let xx=0;xx<q.w;xx++){const r=q.r+yy,k=q.c+xx;
+   s+=`<text x="${k*C+C/2}" y="${r*C+C/2+5}" text-anchor="middle" font-size="14" fill="var(--mute)">Z${r+1} S${k+1}</text>`;
+   if(k+1<N&&o[r][k+1]>=0&&o[r][k+1]!=q.i)s+=dove((k+1)*C-G+1,r*C+C/2,"r");
+   if(r>0&&o[r-1][k]>=0&&o[r-1][k]!=q.i)s+=dove(k*C+C/2,r*C+G-1,"u");}
+ });
+ g.innerHTML=s;
+ const singles=ps.filter(q=>q.w*q.h==1).length,doubles=ps.length-singles;
+ document.getElementById("sParts").textContent=singles+doubles*2;
+ document.getElementById("sSingle").textContent=singles;
+ document.getElementById("sDouble").textContent=doubles;
+ const used=o.flatMap((row,r)=>row.map((v,k)=>v>=0?[r,k]:null)).filter(Boolean);
+ if(used.length){const cs=used.map(u=>u[1]),rs=used.map(u=>u[0]);const wc=Math.max(...cs)-Math.min(...cs)+1,hr=Math.max(...rs)-Math.min(...rs)+1;
+  document.getElementById("size").textContent=`Außenmaß bei Standardmaßen (174 mm pro Fach): ca. ${(wc*17.4).toFixed(1).replace(".",",")} × ${(hr*17.4).toFixed(1).replace(".",",")} cm, Tiefe 12 cm.`}
+ else document.getElementById("size").textContent="Noch keine Teile gesetzt.";
+ const rw=rows();
+ document.getElementById("rows").innerHTML=rw.map((v,i)=>`<li><label>Zeile ${i+1}</label><code>${v||"&nbsp;"}</code><button class="copy" type="button" data-i="${i}">Kopieren</button></li>`).join("");
+ document.getElementById("code").textContent=rw.map((v,i)=>`Zeile_${i+1} = "${v}";`).join("\n");
+ save();draw3d(ps);drawDrill(ps)}
+
+// ---------- 3D-Vorschau (Maße in mm, Standardwerte) ----------
+const MM={P:174,Q:174,T:120,W:12,R:25};
+let R3=null;
+function rr(w,h,r,x0,y0){const s=new THREE.Shape();s.moveTo(x0+r,y0);s.lineTo(x0+w-r,y0);s.absarc(x0+w-r,y0+r,r,-Math.PI/2,0);s.lineTo(x0+w,y0+h-r);s.absarc(x0+w-r,y0+h-r,r,0,Math.PI/2);s.lineTo(x0+r,y0+h);s.absarc(x0+r,y0+h-r,r,Math.PI/2,Math.PI);s.lineTo(x0,y0+r);s.absarc(x0+r,y0+r,r,Math.PI,1.5*Math.PI);return s}
+function init3d(){
+ if(R3||!window.THREE)return R3;
+ const cv=document.getElementById("v3");
+ const ren=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));
+ const sc=new THREE.Scene();
+ const cam=new THREE.PerspectiveCamera(35,1,10,20000);
+ sc.add(new THREE.HemisphereLight(0xffffff,0x556070,.65));
+ const dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(600,900,1400);sc.add(dl);
+ const ctl=THREE.OrbitControls?new THREE.OrbitControls(cam,cv):null;
+ if(ctl){ctl.enableDamping=true;ctl.addEventListener("change",()=>ren.render(sc,cam))}
+ const grp=new THREE.Group();sc.add(grp);
+ R3={ren,sc,cam,ctl,grp,cv,fit:true};
+ const size=()=>{const w=cv.clientWidth,h=cv.clientHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();ren.render(sc,cam)};
+ const ro=new ResizeObserver(size);ro.observe(cv);
+ (function loop(){requestAnimationFrame(loop);if(ctl&&ctl.update())ren.render(sc,cam)})();
+ return R3}
+function draw3d(ps){
+ const R=init3d();if(!R)return;
+ const {P,Q,T,W,R:rad}=MM,gap=1.5;
+ while(R.grp.children.length){const m=R.grp.children.pop();m.geometry.dispose();m.material.dispose()}
+ let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+ ps.forEach(q=>{
+  const w=q.w*P-gap,h=q.h*Q-gap,x=q.c*P+gap/2,y=-(q.r+q.h)*Q+gap/2;
+  const sh=rr(w,h,rad,x,y);sh.holes.push(rr(w-2*W,h-2*W,rad-W,x+W,y+W));
+  const g=new THREE.ExtrudeGeometry(sh,{depth:T,bevelEnabled:false,curveSegments:10});
+  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:PAL[q.i%PAL.length],roughness:.75,metalness:0}));
+  R.grp.add(m);
+  if(q.w==2||q.h==2){// Teilungsfuge nur in den Wänden andeuten
+   const mat=new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.35});
+   const parts=q.w==2?[[x+w/2,y+W/2,1.2,W+.4],[x+w/2,y+h-W/2,1.2,W+.4]]:[[x+W/2,y+h/2,W+.4,1.2],[x+w-W/2,y+h/2,W+.4,1.2]];
+   parts.forEach(([px,py,bw,bh])=>{const ln=new THREE.Mesh(new THREE.BoxGeometry(bw,bh,T+.4),mat.clone());ln.position.set(px,py,T/2);R.grp.add(ln)})}
+  minx=Math.min(minx,x);maxx=Math.max(maxx,x+w);miny=Math.min(miny,y);maxy=Math.max(maxy,y+h)});
+ if(!ps.length){R.ren.render(R.sc,R.cam);return}
+ const cx=(minx+maxx)/2,cy=(miny+maxy)/2,span=Math.max(maxx-minx,maxy-miny,P);
+ const key=[cx,cy,span].map(Math.round).join();if(R.fit||R.key!==key){R.cam.position.set(cx+span*.55,cy+span*.35,T+span*1.75);R.fit=false;R.key=key}
+ if(R.ctl){R.ctl.target.set(cx,cy,T/2);R.ctl.update()}else R.cam.lookAt(cx,cy,T/2);
+ R.ren.render(R.sc,R.cam)}
+
+// ---------- Bohrschablone (Standardmaße: Fach 150 mm, Wand 12 mm → Raster 174 mm) ----------
+const DR={P:174,W:12,R:25,top:31.75,topVB:18.75};
+function holes(ps){
+ if(!ps.length)return{h:[],w:0,ht:0,pieces:[]};
+ const r0=Math.min(...ps.map(q=>q.r)),c0=Math.min(...ps.map(q=>q.c));
+ const r1=Math.max(...ps.map(q=>q.r+q.h)),c1=Math.max(...ps.map(q=>q.c+q.w));
+ const P=DR.P,W=DR.W,h=[];
+ const add=(c,r,side,dy)=>h.push({x:(side=="l"?(c-c0)*P+W/2:(c+1-c0)*P-W/2),y:(r-r0)*P+dy});
+ ps.forEach(q=>{
+  if(q.w==2){add(q.c,q.r,"l",DR.top);add(q.c+1,q.r,"r",DR.top)}
+  else if(q.h==2){["l","r"].forEach(sd=>{add(q.c,q.r,sd,DR.top);add(q.c,q.r+1,sd,DR.topVB)})}
+  else["l","r"].forEach(sd=>add(q.c,q.r,sd,DR.top))});
+ h.sort((a,b)=>a.y-b.y||a.x-b.x);h.forEach((p,i)=>p.n=i+1);
+ return{h,w:(c1-c0)*P,ht:(r1-r0)*P,pieces:ps.map(q=>({x:(q.c-c0)*P,y:(q.r-r0)*P,w:q.w*P,h:q.h*P}))}}
+const fmt=v=>(Math.round(v*100)/100).toString().replace(".",",");
+function drillSVG(d,opt){// mm-Koordinaten
+ const m=opt.m||0;let s="";
+ d.pieces.forEach(p=>{s+=`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${DR.R}" fill="none" stroke="${opt.ink}" stroke-width="${opt.sw}" stroke-dasharray="${opt.dash||""}"/>`});
+ d.h.forEach(p=>{s+=`<g stroke="${opt.acc}" stroke-width="${opt.hw}"><circle cx="${p.x}" cy="${p.y}" r="2" fill="none"/><line x1="${p.x-7}" y1="${p.y}" x2="${p.x+7}" y2="${p.y}"/><line x1="${p.x}" y1="${p.y-7}" x2="${p.x}" y2="${p.y+7}"/></g>`;
+  if(opt.labels)s+=`<text x="${p.x+(p.x%DR.P<DR.P/2?4:-4)}" y="${p.y+14}" font-size="${opt.fs}" text-anchor="${p.x%DR.P<DR.P/2?"start":"end"}" fill="${opt.ink}">${p.n}${opt.coords?` (${fmt(p.x)} | ${fmt(p.y)})`:""}</text>`});
+ return s}
+function drawDrill(ps){
+ const d=holes(ps),svg=document.getElementById("drill");CUR_DRILL=d;
+ if(!d.h.length){svg.setAttribute("viewBox","0 0 100 20");svg.innerHTML="";document.getElementById("drillInfo").textContent="Noch keine Teile gesetzt.";document.getElementById("drillList").textContent="";return}
+ const pad=40;svg.setAttribute("viewBox",`${-pad} ${-pad} ${d.w+2*pad} ${d.ht+2*pad}`);
+ svg.innerHTML=drillSVG(d,{ink:"var(--mute)",acc:"var(--acc)",sw:2,hw:2.5,labels:true,fs:16})+
+  `<text x="${d.w/2}" y="-14" text-anchor="middle" font-size="18" fill="var(--ink)">${fmt(d.w)} mm</text>`+
+  `<text x="-14" y="${d.ht/2}" text-anchor="middle" font-size="18" fill="var(--ink)" transform="rotate(-90 -14 ${d.ht/2})">${fmt(d.ht)} mm</text>`;
+ document.getElementById("drillInfo").innerHTML=`${d.h.length} Schlüssellöcher, Ansicht <b>von vorne</b>. Das Kreuz ist die Stelle der Schraube, wenn das Regal eingehängt ist. Du brauchst nicht alle – meist reichen die Löcher der obersten Teile plus ein paar weitere. Schraubenkopf max. 7,5 mm, Schaft max. 4 mm, etwa 5 mm überstehen lassen.`;
+ document.getElementById("drillList").textContent="Nr  X(mm)   Y(mm)\n"+d.h.map(p=>`${String(p.n).padStart(2)}  ${fmt(p.x).padStart(6)}  ${fmt(p.y).padStart(6)}`).join("\n")}
+let CUR_DRILL=null;
+function fullSVG(d){const pad=15;
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="${d.w+2*pad}mm" height="${d.ht+2*pad}mm" viewBox="${-pad} ${-pad} ${d.w+2*pad} ${d.ht+2*pad}">`+
+ drillSVG(d,{ink:"#444",acc:"#e0301e",sw:.5,hw:.35,labels:true,coords:true,fs:4})+`<text x="0" y="-5" font-size="4" fill="#444">Tassenregal Bohrschablone 1:1 · Ansicht von vorne · Maße ab Außenkante oben links · ${fmt(d.w)} × ${fmt(d.ht)} mm</text></svg>`}
+document.getElementById("svgDrill").onclick=()=>{const d=CUR_DRILL;if(!d||!d.h.length)return toast("Erst Teile setzen");
+ const b=new Blob([fullSVG(d)],{type:"image/svg+xml"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="Tassenregal-Bohrschablone.svg";document.body.appendChild(a);a.click();a.remove()};
+document.getElementById("copyDrill").onclick=()=>{const d=CUR_DRILL;if(d&&d.h.length)copy("Bohrlöcher Tassenregal (mm, ab Außenkante oben links, Ansicht von vorne)\n"+document.getElementById("drillList").textContent)};
+document.getElementById("printDrill").onclick=()=>{const d=CUR_DRILL;if(!d||!d.h.length)return toast("Erst Teile setzen");
+ const PW=190,PH=277,OV=10,pad=5,X0=-pad,Y0=-pad,TW=d.w+2*pad,TH=d.ht+2*pad;
+ const nx=Math.max(1,Math.ceil((TW-OV)/(PW-OV))),ny=Math.max(1,Math.ceil((TH-OV)/(PH-OV)));
+ const body=drillSVG(d,{ink:"#444",acc:"#e0301e",sw:.5,hw:.35,labels:true,coords:true,fs:3.5,dash:"3 2"});
+ let out="";
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const vx=X0+i*(PW-OV),vy=Y0+j*(PH-OV);const id=String.fromCharCode(65+j)+(i+1);
+  let marks="";// Überlappungsbereich markieren
+  if(i>0)marks+=`<line x1="${vx+OV}" y1="${vy}" x2="${vx+OV}" y2="${vy+PH}" stroke="#999" stroke-width=".3" stroke-dasharray="2 2"/>`;
+  if(j>0)marks+=`<line x1="${vx}" y1="${vy+OV}" x2="${vx+PW}" y2="${vy+OV}" stroke="#999" stroke-width=".3" stroke-dasharray="2 2"/>`;
+  const sb=`<g transform="translate(${vx+5} ${vy+PH-8})"><line x1="0" y1="0" x2="100" y2="0" stroke="#000" stroke-width=".5"/><line x1="0" y1="-2" x2="0" y2="2" stroke="#000" stroke-width=".5"/><line x1="100" y1="-2" x2="100" y2="2" stroke="#000" stroke-width=".5"/><text x="50" y="-2" font-size="3.5" text-anchor="middle">100 mm – nachmessen!</text></g>`;
+  const hd=`<text x="${vx+5}" y="${vy+6}" font-size="4">Tassenregal-Bohrschablone · Seite ${id} von ${nx*ny} · Ansicht von vorne · Reihe A = oben</text>`;
+  out+=`<div class="pg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${PW} ${PH}">${body}${marks}${hd}${sb}<rect x="${vx}" y="${vy}" width="${PW}" height="${PH}" fill="none" stroke="#bbb" stroke-width=".3"/></svg></div>`}
+ const pa=document.getElementById("printArea");pa.innerHTML=out;
+ toast(`${nx*ny} Seite${nx*ny>1?"n":""} A4 – beim Drucken „Tatsächliche Größe / 100 %“ wählen`);
+ setTimeout(()=>{try{window.print()}catch(e){toast("Drucken hier nicht möglich – Seite im Browser öffnen")}},300)};
+function push(){hist.push(JSON.stringify(cells));if(hist.length>100)hist.shift()}
+g.addEventListener("click",e=>{
+ const pt=g.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const p=pt.matrixTransform(g.getScreenCTM().inverse());
+ const k=Math.floor(p.x/C),r=Math.floor(p.y/C);if(k<0||k>=N||r<0||r>=N)return;
+ const ps=pieces(),o=owner(ps);push();
+ if(o[r][k]>=0){const q=ps[o[r][k]];for(let y=0;y<q.h;y++)for(let x=0;x<q.w;x++)cells[q.r+y][q.c+x]=".";}
+ else if(tool=="X")cells[r][k]="X";
+ else if(tool=="H"){let kk=k;if(kk+1<N&&o[r][kk+1]<0){}else if(kk>0&&o[r][kk-1]<0)kk--;else{hist.pop();toast("Kein Platz für einen Doppelwürfel quer");return}
+  cells[r][kk]="H";cells[r][kk+1]="H";norm(cells)}
+ else{let rr=r;if(rr+1<N&&o[rr+1][k]<0){}else if(rr>0&&o[rr-1][k]<0)rr--;else{hist.pop();toast("Kein Platz für einen Doppelwürfel hoch");return}
+  cells[rr][k]="V";cells[rr+1][k]="V";norm(cells)}
+ draw()});
+const tb=document.getElementById("tools");
+tb.innerHTML=TOOLS.map(t=>`<button class="tool" type="button" data-k="${t.k}" aria-pressed="${t.k==tool}"><svg viewBox="0 0 28 20">${t.i}</svg>${t.t}</button>`).join("");
+tb.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;tool=b.dataset.k;tb.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x==b))});
+document.getElementById("undo").onclick=()=>{if(hist.length){cells=JSON.parse(hist.pop());draw()}};
+document.getElementById("clear").onclick=()=>{push();cells=empty();draw()};
+const pr=document.getElementById("presets");
+pr.innerHTML=Object.keys(PRESETS).map(n=>`<button class="ghost" type="button">${n}</button>`).join("");
+pr.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;push();cells=load(PRESETS[b.textContent]);draw()});
+let tt;function toast(m){const t=document.getElementById("toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),1800)}
+async function copy(txt){try{await navigator.clipboard.writeText(txt);toast("Kopiert")}catch(e){toast("Kopieren nicht erlaubt – bitte markieren und Strg+C")}}
+document.getElementById("rows").addEventListener("click",e=>{const b=e.target.closest("button");if(b)copy(rows()[+b.dataset.i])});
+document.getElementById("copyCode").onclick=()=>copy(document.getElementById("code").textContent);
+let start=PRESETS["Standard"];try{const s=JSON.parse(localStorage.getItem("tr-planer"));if(Array.isArray(s))start=s}catch(e){}
+cells=load(start);draw();
+}
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tassenregal-Planer</title>
 <meta name="claude:search" content="Interaktiver Planer für ein modulares Würfelregal: Man klickt in einem 5×5-Raster Einzelwürfel sowie horizontale und vertikale Doppelwürfel an und sieht sofort, wo Schwalbenschwanz-Verbinder sitzen. Der Planer gibt die Rasterzeilen zum Kopieren für einen OpenSCAD-Konfigurator aus und zählt die Druckteile. Eine drehbare 3D-Vorschau zeigt das Regal. Ähnlich einem Regal-Konfigurator oder Grid-Editor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
