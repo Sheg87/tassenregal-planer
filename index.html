@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tassenregal-Planer</title>
-<meta name="claude:search" content="Interaktiver Planer für ein modulares Würfelregal: Man klickt in einem 5×5-Raster Einzelwürfel sowie horizontale und vertikale Doppelwürfel an und sieht sofort, wo Schwalbenschwanz-Verbinder sitzen. Der Planer gibt die Rasterzeilen zum Kopieren für einen OpenSCAD-Konfigurator aus und zählt die Druckteile. Ähnlich einem Regal-Konfigurator oder Grid-Editor.">
+<meta name="claude:search" content="Interaktiver Planer für ein modulares Würfelregal: Man klickt in einem 5×5-Raster Einzelwürfel sowie horizontale und vertikale Doppelwürfel an und sieht sofort, wo Schwalbenschwanz-Verbinder sitzen. Der Planer gibt die Rasterzeilen zum Kopieren für einen OpenSCAD-Konfigurator aus und zählt die Druckteile. Eine drehbare 3D-Vorschau zeigt das Regal. Ähnlich einem Regal-Konfigurator oder Grid-Editor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -35,6 +35,9 @@ h1{font-size:clamp(32px,5vw,48px)}
 #grid{display:block;width:100%;height:auto;touch-action:manipulation;user-select:none}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--mute);font-size:14px;margin-top:10px}
 .legend b{color:var(--ink);font-weight:500}
+.v3{margin-top:12px;position:relative;padding:0;overflow:hidden}
+#v3{display:block;width:100%;height:clamp(260px,42vw,420px);cursor:grab;touch-action:none}
+.v3h{position:absolute;left:12px;bottom:8px;margin:0;font-size:13px;color:var(--mute);pointer-events:none}
 </style>
 <div class="wrap">
 <header>
@@ -51,6 +54,7 @@ h1{font-size:clamp(32px,5vw,48px)}
   <section>
     <div class="tools" id="tools"></div>
     <div class="board"><svg id="grid" viewBox="0 0 500 500" role="img" aria-label="5 mal 5 Raster des Regals"></svg></div>
+    <div class="board v3"><canvas id="v3" aria-label="3D-Vorschau des Regals"></canvas><p class="v3h">3D-Vorschau · ziehen zum Drehen, Mausrad zum Zoomen</p></div>
     <div class="legend"><span><b>Klick</b> auf ein freies Feld setzt das gewählte Teil</span><span><b>Klick</b> auf ein Teil entfernt es</span><span><span style="color:var(--acc)">▲</span> Feder → Nut</span></div>
   </section>
 <style>
@@ -100,6 +104,8 @@ pre{background:var(--bg);border-radius:8px;padding:10px;font:14px/1.45 ui-monosp
 </div>
 </div>
 <div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
 {
 const N=5,C=100,G=7;
@@ -157,7 +163,49 @@ function draw(){
  const rw=rows();
  document.getElementById("rows").innerHTML=rw.map((v,i)=>`<li><label>Zeile ${i+1}</label><code>${v||"&nbsp;"}</code><button class="copy" type="button" data-i="${i}">Kopieren</button></li>`).join("");
  document.getElementById("code").textContent=rw.map((v,i)=>`Zeile_${i+1} = "${v}";`).join("\n");
- save()}
+ save();draw3d(ps)}
+
+// ---------- 3D-Vorschau (Maße in mm, Standardwerte) ----------
+const MM={P:174,Q:174,T:120,W:12,R:25};
+let R3=null;
+function rr(w,h,r,x0,y0){const s=new THREE.Shape();s.moveTo(x0+r,y0);s.lineTo(x0+w-r,y0);s.absarc(x0+w-r,y0+r,r,-Math.PI/2,0);s.lineTo(x0+w,y0+h-r);s.absarc(x0+w-r,y0+h-r,r,0,Math.PI/2);s.lineTo(x0+r,y0+h);s.absarc(x0+r,y0+h-r,r,Math.PI/2,Math.PI);s.lineTo(x0,y0+r);s.absarc(x0+r,y0+r,r,Math.PI,1.5*Math.PI);return s}
+function init3d(){
+ if(R3||!window.THREE)return R3;
+ const cv=document.getElementById("v3");
+ const ren=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});ren.setPixelRatio(Math.min(devicePixelRatio,2));
+ const sc=new THREE.Scene();
+ const cam=new THREE.PerspectiveCamera(35,1,10,20000);
+ sc.add(new THREE.HemisphereLight(0xffffff,0x556070,.65));
+ const dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(600,900,1400);sc.add(dl);
+ const ctl=THREE.OrbitControls?new THREE.OrbitControls(cam,cv):null;
+ if(ctl){ctl.enableDamping=true;ctl.addEventListener("change",()=>ren.render(sc,cam))}
+ const grp=new THREE.Group();sc.add(grp);
+ R3={ren,sc,cam,ctl,grp,cv,fit:true};
+ const size=()=>{const w=cv.clientWidth,h=cv.clientHeight;ren.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();ren.render(sc,cam)};
+ const ro=new ResizeObserver(size);ro.observe(cv);
+ (function loop(){requestAnimationFrame(loop);if(ctl&&ctl.update())ren.render(sc,cam)})();
+ return R3}
+function draw3d(ps){
+ const R=init3d();if(!R)return;
+ const {P,Q,T,W,R:rad}=MM,gap=1.5;
+ while(R.grp.children.length){const m=R.grp.children.pop();m.geometry.dispose();m.material.dispose()}
+ let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+ ps.forEach(q=>{
+  const w=q.w*P-gap,h=q.h*Q-gap,x=q.c*P+gap/2,y=-(q.r+q.h)*Q+gap/2;
+  const sh=rr(w,h,rad,x,y);sh.holes.push(rr(w-2*W,h-2*W,rad-W,x+W,y+W));
+  const g=new THREE.ExtrudeGeometry(sh,{depth:T,bevelEnabled:false,curveSegments:10});
+  const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:PAL[q.i%PAL.length],roughness:.75,metalness:0}));
+  R.grp.add(m);
+  if(q.w==2||q.h==2){// Teilungsfuge nur in den Wänden andeuten
+   const mat=new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.35});
+   const parts=q.w==2?[[x+w/2,y+W/2,1.2,W+.4],[x+w/2,y+h-W/2,1.2,W+.4]]:[[x+W/2,y+h/2,W+.4,1.2],[x+w-W/2,y+h/2,W+.4,1.2]];
+   parts.forEach(([px,py,bw,bh])=>{const ln=new THREE.Mesh(new THREE.BoxGeometry(bw,bh,T+.4),mat.clone());ln.position.set(px,py,T/2);R.grp.add(ln)})}
+  minx=Math.min(minx,x);maxx=Math.max(maxx,x+w);miny=Math.min(miny,y);maxy=Math.max(maxy,y+h)});
+ if(!ps.length){R.ren.render(R.sc,R.cam);return}
+ const cx=(minx+maxx)/2,cy=(miny+maxy)/2,span=Math.max(maxx-minx,maxy-miny,P);
+ const key=[cx,cy,span].map(Math.round).join();if(R.fit||R.key!==key){R.cam.position.set(cx+span*.55,cy+span*.35,T+span*1.75);R.fit=false;R.key=key}
+ if(R.ctl){R.ctl.target.set(cx,cy,T/2);R.ctl.update()}else R.cam.lookAt(cx,cy,T/2);
+ R.ren.render(R.sc,R.cam)}
 function push(){hist.push(JSON.stringify(cells));if(hist.length>100)hist.shift()}
 g.addEventListener("click",e=>{
  const pt=g.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const p=pt.matrixTransform(g.getScreenCTM().inverse());
