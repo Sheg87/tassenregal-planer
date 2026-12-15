@@ -245,34 +245,41 @@ function drillSVG(d,opt){// mm-Koordinaten
  d.pieces.forEach(p=>{s+=`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" rx="${DR.R}" fill="none" stroke="${opt.ink}" stroke-width="${opt.sw}" stroke-dasharray="${opt.dash||""}"/>`});
  d.h.forEach(p=>{s+=`<g stroke="${opt.acc}" stroke-width="${opt.hw}"><circle cx="${p.x}" cy="${p.y}" r="2" fill="none"/><line x1="${p.x-7}" y1="${p.y}" x2="${p.x+7}" y2="${p.y}"/><line x1="${p.x}" y1="${p.y-7}" x2="${p.x}" y2="${p.y+7}"/></g>`;
   if(opt.labels)s+=`<text x="${p.x+(p.x%DR.P<DR.P/2?4:-4)}" y="${p.y+14}" font-size="${opt.fs}" text-anchor="${p.x%DR.P<DR.P/2?"start":"end"}" fill="${opt.ink}">${p.n}${opt.coords?` (${fmt(p.x)} | ${fmt(p.y)})`:""}</text>`});
+ if(opt.origin){const k=opt.ok||1,L=Math.max(d.w,d.ht)+20*k,c=opt.oc;
+  // Verlängerung von Oberkante und linker Kante, Nullpunkt = deren Schnittpunkt
+  s+=`<g stroke="${c}" stroke-width="${opt.sw}" fill="none"><line x1="${-20*k}" y1="0" x2="${d.w+12*k}" y2="0" stroke-dasharray="${6*k} ${3*k}"/><line x1="0" y1="${-20*k}" x2="0" y2="${d.ht+12*k}" stroke-dasharray="${6*k} ${3*k}"/>`+
+   `<circle cx="0" cy="0" r="${4*k}" stroke-width="${opt.sw*1.6}"/><line x1="${-8*k}" y1="0" x2="${8*k}" y2="0" stroke-width="${opt.sw*1.6}"/><line x1="0" y1="${-8*k}" x2="0" y2="${8*k}" stroke-width="${opt.sw*1.6}"/>`+
+   `<line x1="${10*k}" y1="${-9*k}" x2="${40*k}" y2="${-9*k}"/><path d="M${36*k} ${-11.5*k}L${41*k} ${-9*k}L${36*k} ${-6.5*k}" />`+
+   `<line x1="${-9*k}" y1="${10*k}" x2="${-9*k}" y2="${40*k}"/><path d="M${-11.5*k} ${36*k}L${-9*k} ${41*k}L${-6.5*k} ${36*k}" /></g>`+
+   `<g fill="${c}" font-size="${opt.fs}" font-weight="600"><text x="${-6*k}" y="${-6*k}" text-anchor="end">0</text><text x="${44*k}" y="${-7*k}">X</text><text x="${-9*k}" y="${50*k}" text-anchor="middle">Y</text></g>`}
  return s}
 function drawDrill(ps){
  const d=holes(ps),svg=document.getElementById("drill");CUR_DRILL=d;
  if(!d.h.length){svg.setAttribute("viewBox","0 0 100 20");svg.innerHTML="";document.getElementById("drillInfo").textContent="Noch keine Teile gesetzt.";document.getElementById("drillList").textContent="";return}
- const pad=40;svg.setAttribute("viewBox",`${-pad} ${-pad} ${d.w+2*pad} ${d.ht+2*pad}`);
- svg.innerHTML=drillSVG(d,{ink:"var(--mute)",acc:"var(--acc)",sw:2,hw:2.5,labels:true,fs:16})+
-  `<text x="${d.w/2}" y="-14" text-anchor="middle" font-size="18" fill="var(--ink)">${fmt(d.w)} mm</text>`+
-  `<text x="-14" y="${d.ht/2}" text-anchor="middle" font-size="18" fill="var(--ink)" transform="rotate(-90 -14 ${d.ht/2})">${fmt(d.ht)} mm</text>`;
- document.getElementById("drillInfo").innerHTML=`${d.h.length} Schlüssellöcher, Ansicht <b>von vorne</b>. Das Kreuz ist die Stelle der Schraube, wenn das Regal eingehängt ist. Du brauchst nicht alle – meist reichen die Löcher der obersten Teile plus ein paar weitere. Schraubenkopf max. 7,5 mm, Schaft max. 4 mm, etwa 5 mm überstehen lassen.`;
+ const pad=110;svg.setAttribute("viewBox",`${-pad} ${-pad} ${d.w+2*pad} ${d.ht+2*pad}`);
+ svg.innerHTML=drillSVG(d,{ink:"var(--mute)",acc:"var(--acc)",sw:2,hw:2.5,labels:true,fs:16,origin:true,oc:"var(--ink)",ok:2})+
+  `<text x="${d.w/2}" y="-30" text-anchor="middle" font-size="18" fill="var(--ink)">${fmt(d.w)} mm</text>`+
+  `<text x="-30" y="${d.ht/2}" text-anchor="middle" font-size="18" fill="var(--ink)" transform="rotate(-90 -30 ${d.ht/2})">${fmt(d.ht)} mm</text>`;
+ document.getElementById("drillInfo").innerHTML=`${d.h.length} Schlüssellöcher, Ansicht <b>von vorne</b>. <b>Nullpunkt 0</b> = Schnittpunkt der Oberkante mit der linken Außenkante (die Ecke selbst ist abgerundet). X nach rechts, Y nach unten. Das rote Kreuz ist die Stelle der Schraube, wenn das Regal eingehängt ist. Du brauchst nicht alle – meist reichen die Löcher der obersten Teile plus ein paar weitere. Schraubenkopf max. 7,5 mm, Schaft max. 4 mm, etwa 5 mm überstehen lassen.`;
  document.getElementById("drillList").textContent="Nr  X(mm)   Y(mm)\n"+d.h.map(p=>`${String(p.n).padStart(2)}  ${fmt(p.x).padStart(6)}  ${fmt(p.y).padStart(6)}`).join("\n")}
 let CUR_DRILL=null;
-function fullSVG(d){const pad=15;
+function fullSVG(d){const pad=25;
  return `<svg xmlns="http://www.w3.org/2000/svg" width="${d.w+2*pad}mm" height="${d.ht+2*pad}mm" viewBox="${-pad} ${-pad} ${d.w+2*pad} ${d.ht+2*pad}">`+
- drillSVG(d,{ink:"#444",acc:"#e0301e",sw:.5,hw:.35,labels:true,coords:true,fs:4})+`<text x="0" y="-5" font-size="4" fill="#444">Tassenregal Bohrschablone 1:1 · Ansicht von vorne · Maße ab Außenkante oben links · ${fmt(d.w)} × ${fmt(d.ht)} mm</text></svg>`}
+ drillSVG(d,{ink:"#444",acc:"#e0301e",sw:.5,hw:.35,labels:true,coords:true,fs:4,origin:true,oc:"#1560bd",ok:.5})+`<text x="0" y="-5" font-size="4" fill="#444">Tassenregal Bohrschablone 1:1 · Ansicht von vorne · Maße ab Außenkante oben links · ${fmt(d.w)} × ${fmt(d.ht)} mm</text></svg>`}
 document.getElementById("svgDrill").onclick=()=>{const d=CUR_DRILL;if(!d||!d.h.length)return toast("Erst Teile setzen");
  const b=new Blob([fullSVG(d)],{type:"image/svg+xml"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="Tassenregal-Bohrschablone.svg";document.body.appendChild(a);a.click();a.remove()};
 document.getElementById("copyDrill").onclick=()=>{const d=CUR_DRILL;if(d&&d.h.length)copy("Bohrlöcher Tassenregal (mm, ab Außenkante oben links, Ansicht von vorne)\n"+document.getElementById("drillList").textContent)};
 document.getElementById("printDrill").onclick=()=>{const d=CUR_DRILL;if(!d||!d.h.length)return toast("Erst Teile setzen");
- const PW=190,PH=277,OV=10,pad=5,X0=-pad,Y0=-pad,TW=d.w+2*pad,TH=d.ht+2*pad;
+ const PW=190,PH=277,OV=10,pad=11,X0=-pad,Y0=-pad,TW=d.w+2*pad,TH=d.ht+2*pad;
  const nx=Math.max(1,Math.ceil((TW-OV)/(PW-OV))),ny=Math.max(1,Math.ceil((TH-OV)/(PH-OV)));
- const body=drillSVG(d,{ink:"#444",acc:"#e0301e",sw:.5,hw:.35,labels:true,coords:true,fs:3.5,dash:"3 2"});
+ const body=drillSVG(d,{ink:"#444",acc:"#e0301e",sw:.5,hw:.35,labels:true,coords:true,fs:3.5,dash:"3 2",origin:true,oc:"#1560bd",ok:.5});
  let out="";
  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const vx=X0+i*(PW-OV),vy=Y0+j*(PH-OV);const id=String.fromCharCode(65+j)+(i+1);
   let marks="";// Überlappungsbereich markieren
   if(i>0)marks+=`<line x1="${vx+OV}" y1="${vy}" x2="${vx+OV}" y2="${vy+PH}" stroke="#999" stroke-width=".3" stroke-dasharray="2 2"/>`;
   if(j>0)marks+=`<line x1="${vx}" y1="${vy+OV}" x2="${vx+PW}" y2="${vy+OV}" stroke="#999" stroke-width=".3" stroke-dasharray="2 2"/>`;
   const sb=`<g transform="translate(${vx+5} ${vy+PH-8})"><line x1="0" y1="0" x2="100" y2="0" stroke="#000" stroke-width=".5"/><line x1="0" y1="-2" x2="0" y2="2" stroke="#000" stroke-width=".5"/><line x1="100" y1="-2" x2="100" y2="2" stroke="#000" stroke-width=".5"/><text x="50" y="-2" font-size="3.5" text-anchor="middle">100 mm – nachmessen!</text></g>`;
-  const hd=`<text x="${vx+5}" y="${vy+6}" font-size="4">Tassenregal-Bohrschablone · Seite ${id} von ${nx*ny} · Ansicht von vorne · Reihe A = oben</text>`;
+  const hd=`<text x="${vx+5}" y="${vy+PH-15}" font-size="4">Tassenregal-Bohrschablone · Seite ${id} von ${nx*ny} · Ansicht von vorne · Reihe A = oben</text>`;
   out+=`<div class="pg"><svg xmlns="http://www.w3.org/2000/svg" viewBox="${vx} ${vy} ${PW} ${PH}">${body}${marks}${hd}${sb}<rect x="${vx}" y="${vy}" width="${PW}" height="${PH}" fill="none" stroke="#bbb" stroke-width=".3"/></svg></div>`}
  const pa=document.getElementById("printArea");pa.innerHTML=out;
  toast(`${nx*ny} Seite${nx*ny>1?"n":""} A4 – beim Drucken „Tatsächliche Größe / 100 %“ wählen`);
