@@ -56,7 +56,7 @@ h1{font-size:clamp(32px,5vw,48px)}
     <div class="tools" id="tools"></div>
     <div class="board"><svg id="grid" viewBox="0 0 500 500" role="img" data-ta="gridAria" aria-label="5 mal 5 Raster des Regals"></svg></div>
     <div class="board v3"><canvas id="v3" data-ta="v3Aria" aria-label="3D-Vorschau des Regals"></canvas><p class="v3h" data-t="v3h">3D-Vorschau · ziehen zum Drehen, Mausrad zum Zoomen</p></div>
-    <div class="legend" data-t="legend"><span><b>Tippen</b> auf ein freies Feld setzt das gewählte Teil</span><span><b>Ziehen</b> zum Nachbarfeld macht einen Doppelwürfel – auch aus einem Würfel heraus</span><span><b>Tippen</b> auf ein Teil entfernt es</span><span><span style="color:var(--acc)">▲</span> Feder → Nut</span></div>
+    <div class="legend" data-t="legend"><span><b>Tippen</b> auf ein freies Feld setzt das gewählte Teil</span><span><b>Ziehen</b> zum Nachbarfeld macht einen Doppelwürfel – auch aus einem Würfel heraus; innerhalb eines Doppelwürfels zurückziehen macht wieder einen Würfel</span><span><b>Tippen</b> auf ein Teil entfernt es</span><span><span style="color:var(--acc)">▲</span> Feder → Nut</span></div>
   </section>
 <style>
 .side{display:grid;gap:16px}
@@ -141,7 +141,7 @@ const I18N={
 de:{title:"Tassenregal-Planer",
  sub:"Felder antippen für Würfel, zum Nachbarfeld ziehen für Doppelwürfel. Verbinder entstehen automatisch dort, wo zwei Teile aneinanderstoßen – Feder rechts und oben, Nut links und unten.",
  undo:"Rückgängig",clear:"Leeren",gridAria:"5 mal 5 Raster des Regals",v3Aria:"3D-Vorschau des Regals",v3h:"3D-Vorschau · ziehen zum Drehen, Mausrad zum Zoomen",
- legend:'<span><b>Tippen</b> auf ein freies Feld setzt das gewählte Teil</span><span><b>Ziehen</b> zum Nachbarfeld macht einen Doppelwürfel – auch aus einem Würfel heraus</span><span><b>Tippen</b> auf ein Teil entfernt es</span><span><span style="color:var(--acc)">▲</span> Feder → Nut</span>',
+ legend:'<span><b>Tippen</b> auf ein freies Feld setzt das gewählte Teil</span><span><b>Ziehen</b> zum Nachbarfeld macht einen Doppelwürfel – auch aus einem Würfel heraus; innerhalb eines Doppelwürfels zurückziehen macht wieder einen Würfel</span><span><b>Tippen</b> auf ein Teil entfernt es</span><span><span style="color:var(--acc)">▲</span> Feder → Nut</span>',
  parts:"Druckteile",plates:"Druckplatten",singles:"Einzelwürfel",doubles:"Doppelwürfel",dims:"Maße",
  dimsNote:"Innenmaße eines Fachs, wie im Konfigurator. Bohrschablone, 3D-Vorschau und Außenmaß rechnen damit. Abweichende Werte stehen auch in den Code-Zeilen.",
  forCfg:"Für den Konfigurator",copyCode:"Code-Zeilen kopieren",
@@ -165,7 +165,7 @@ de:{title:"Tassenregal-Planer",
 en:{title:"Mug Shelf Planner",
  sub:"Tap cells for cubes, drag to a neighbouring cell for double cubes. Connectors are added automatically wherever two parts meet – tongue on the right and top, groove on the left and bottom.",
  undo:"Undo",clear:"Clear",gridAria:"5 by 5 shelf grid",v3Aria:"3D preview of the shelf",v3h:"3D preview · drag to rotate, scroll to zoom",
- legend:'<span><b>Tap</b> an empty cell to place the selected part</span><span><b>Drag</b> to a neighbouring cell for a double cube – also from an existing cube</span><span><b>Tap</b> a part to remove it</span><span><span style="color:var(--acc)">▲</span> tongue → groove</span>',
+ legend:'<span><b>Tap</b> an empty cell to place the selected part</span><span><b>Drag</b> to a neighbouring cell for a double cube – also from an existing cube; drag back within a double cube to shrink it to a single cube</span><span><b>Tap</b> a part to remove it</span><span><span style="color:var(--acc)">▲</span> tongue → groove</span>',
  parts:"Printed parts",plates:"Print plates",singles:"Single cubes",doubles:"Double cubes",dims:"Dimensions",
  dimsNote:"Inner size of one compartment, as in the configurator. The drilling template, 3D preview and outer size use these values. Non-default values are added to the code lines too.",
  forCfg:"For the configurator",copyCode:"Copy code lines",
@@ -373,12 +373,13 @@ function dragTarget(d){if(!d)return null;const dx=(d.x-d.x0)/C,dy=(d.y-d.y0)/C;
  const h=Math.abs(dx)>=Math.abs(dy);const r2=d.r+(h?0:Math.sign(dy)),k2=d.k+(h?Math.sign(dx):0);
  if(r2<0||r2>=N||k2<0||k2>=N)return{bad:true,h};
  const ps=pieces(),o=owner(ps),a=o[d.r][d.k],b=o[r2][k2];
+ if(a>=0&&a==b)return{shrink:true,h:true,r:r2,k:k2,ok:true};// innerhalb eines Doppelwürfels ziehen = wieder Einzelwürfel
  const ok=b<0&&(a<0||ps[a].w*ps[a].h==1);
  return{h,r:Math.min(d.r,r2),k:Math.min(d.k,k2),ok}}
 function ghost(t){let el=document.getElementById("ghost");if(!t||t.bad){if(el)el.remove();return}
  if(!el){el=document.createElementNS("http://www.w3.org/2000/svg","rect");el.id="ghost";el.setAttribute("rx","18");el.setAttribute("pointer-events","none");g.appendChild(el)}
  const c=t.ok?"var(--acc)":"#c0392b";
- el.setAttribute("x",t.k*C+G);el.setAttribute("y",t.r*C+G);el.setAttribute("width",(t.h?2:1)*C-2*G);el.setAttribute("height",(t.h?1:2)*C-2*G);
+ el.setAttribute("x",t.k*C+G);el.setAttribute("y",t.r*C+G);el.setAttribute("width",(t.shrink?1:t.h?2:1)*C-2*G);el.setAttribute("height",(t.shrink?1:t.h?1:2)*C-2*G);
  el.setAttribute("fill",c);el.setAttribute("fill-opacity",".25");el.setAttribute("stroke",c);el.setAttribute("stroke-width","4")}
 let DRAG=null;
 g.addEventListener("pointerdown",e=>{if(e.button>0)return;const p=gpt(e);const k=Math.floor(p.x/C),r=Math.floor(p.y/C);if(k<0||k>=N||r<0||r>=N)return;
@@ -387,6 +388,7 @@ g.addEventListener("pointermove",e=>{if(!DRAG||e.pointerId!==DRAG.id)return;cons
 g.addEventListener("pointerup",e=>{if(!DRAG||e.pointerId!==DRAG.id)return;const d=DRAG;DRAG=null;const p=gpt(e);d.x=p.x;d.y=p.y;const t=dragTarget(d);ghost(null);
  if(!t)return tapCell(d.r,d.k);
  if(t.bad||!t.ok)return toast(T(t.h?"noH":"noV"));
+ if(t.shrink){push();const ps=pieces(),q=ps[owner(ps)[t.r][t.k]];for(let y=0;y<q.h;y++)for(let x=0;x<q.w;x++)cells[q.r+y][q.c+x]=".";cells[t.r][t.k]="X";norm(cells);return draw()}
  push();cells[d.r][d.k]=".";
  const ch=t.h?"H":"V";cells[t.r][t.k]=ch;if(t.h)cells[t.r][t.k+1]=ch;else cells[t.r+1][t.k]=ch;norm(cells);draw()});
 g.addEventListener("pointercancel",()=>{DRAG=null;ghost(null)});
